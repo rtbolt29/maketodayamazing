@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Poem of the Day</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #14120f;
+    font-family: 'Jost', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 48px 20px;
+  }
+  .eyebrow { font-size: 11px; letter-spacing: 4px; color: #7a725f; text-align: center; }
+  h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600; font-size: 26px; color: #f4efe4;
+    text-align: center; letter-spacing: 0.3px; margin-top: 8px;
+  }
+  .card {
+    width: 340px; height: 425px; position: relative;
+    border-radius: 4px; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 40px; box-shadow: 0 30px 60px -20px rgba(0,0,0,0.6);
+    background: #1c2b4a;
+  }
+  .badge {
+    position: absolute; top: 22px; left: 26px;
+    font-size: 10px; letter-spacing: 2px; padding: 3px 9px; border-radius: 20px;
+    border: 1px solid currentColor; opacity: 0.8;
+  }
+  .label { font-size: 11px; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 28px; }
+  .poem { font-family: 'Cormorant Garamond', serif; font-size: 27px; line-height: 1.5; text-align: center; font-weight: 500; max-width: 260px; }
+  .overlay { position: absolute; inset: 0; pointer-events: none; }
+  .loading { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #9fb4dd; font-size: 11px; letter-spacing: 2px; }
+  .spinner { width: 20px; height: 20px; border: 2px solid #9fb4dd; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  button {
+    display: flex; align-items: center; gap: 8px; border: none; border-radius: 999px;
+    padding: 13px 26px; background: #f4efe4; color: #14120f;
+    font-family: 'Jost', sans-serif; font-size: 13px; font-weight: 500;
+    letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
+  .footer { font-size: 11px; color: #6e6656; text-align: center; max-width: 340px; }
+  .error { font-size: 12px; color: #c9846a; text-align: center; max-width: 320px; }
+</style>
+</head>
+<body>
+
+  <div>
+    <div class="eyebrow">POEM OF THE DAY</div>
+    <h1 id="dateLabel"></h1>
+  </div>
+
+  <div class="card" id="card">
+    <div class="overlay" id="overlay"></div>
+    <div id="content"><div class="loading"><div class="spinner"></div>PRESS BELOW</div></div>
+  </div>
+
+  <button id="rerollBtn">Reveal today's poem</button>
+
+  <p class="error" id="errorMsg" style="display:none;"></p>
+  <p class="footer" id="footer"></p>
+
+<script>
+  // ---- Static fallback bank, used only if the API call fails ----
+  const FALLBACK = [
+    { title: "Rise", lines: ["Break the shell,", "not the spirit.", "What's cracked open", "lets the light in."], category: "warm-grounding", motif: "crack-light" },
+    { title: "Courage", lines: ["The dark isn't empty.", "It's just where brave", "hasn't arrived yet."], category: "dark-warm", motif: "stars" },
+    { title: "Stillness", lines: ["The pond does not chase", "the sky's reflection.", "It just stays quiet", "and the sky arrives."], category: "soft-calm", motif: "water-sand" },
+  ];
+
+  const CATEGORY_BASE = {
+    "dark-warm": ["#0d1220", "#131b30", "#1c2b4a"],
+    "warm-grounding": ["#2c2416", "#4d3c22", "#8a6a3a"],
+    "airy-hopeful": ["#101426", "#212a4a", "#6c4a63", "#c97b5c"],
+    "soft-calm": ["#cfa77a", "#d9bd93", "#a9c4c4", "#7fa6ab"],
+  };
+  const CATEGORY_TEXT = {
+    "dark-warm": { poem: "#eef2fb", label: "#9fb4dd" },
+    "warm-grounding": { poem: "#fff8ea", label: "#f0dcae" },
+    "airy-hopeful": { poem: "#fff5ee", label: "#ffd9c2" },
+    "soft-calm": { poem: "#26312f", label: "#2f4144" },
+  };
+
+  function buildBase(category, angle) {
+    const stops = CATEGORY_BASE[category] || CATEGORY_BASE["dark-warm"];
+    const step = 100 / (stops.length - 1);
+    const gradientStops = stops.map((c, i) => `${c} ${Math.round(i * step)}%`).join(", ");
+    return `linear-gradient(${angle}deg, ${gradientStops})`;
+  }
+
+  function buildMotifCss(motif, category) {
+    const light = category === "soft-calm" ? "rgba(40,50,50,0.18)" : "rgba(255,244,220,0.28)";
+    switch (motif) {
+      case "crack-light":
+        return { background: `linear-gradient(115deg, transparent 47%, ${light} 49%, ${light} 50%, transparent 52%), linear-gradient(35deg, transparent 60%, ${light} 61%, transparent 63%)`, opacity: "0.6" };
+      case "roots":
+        return { position: "absolute", bottom: "0", left: "0", right: "0", height: "42%", background: `linear-gradient(70deg, transparent 48%, ${light} 49%, transparent 51%), linear-gradient(110deg, transparent 46%, ${light} 47%, transparent 49%), linear-gradient(95deg, transparent 60%, ${light} 61%, transparent 63%)` };
+      case "stars":
+        return { position: "absolute", top: "10%", right: "8%", width: "50%", height: "45%", borderRadius: "50%", background: `radial-gradient(circle, ${light} 0%, transparent 70%)` };
+      case "water-sand":
+        return { position: "absolute", bottom: "0", left: "0", right: "0", height: "30%", background: `radial-gradient(ellipse 60% 100% at 30% 100%, ${light} 0%, transparent 60%), radial-gradient(ellipse 50% 100% at 75% 100%, ${light} 0%, transparent 60%)` };
+      case "branches":
+        return { position: "absolute", top: "8%", right: "6%", width: "55%", height: "40%", background: `linear-gradient(18deg, transparent 48%, ${light} 49%, transparent 50%), linear-gradient(60deg, transparent 60%, ${light} 61%, transparent 62%), linear-gradient(-25deg, transparent 70%, ${light} 71%, transparent 72%)` };
+      case "path":
+      default:
+        return { background: `repeating-linear-gradient(100deg, transparent 0 60px, ${light} 60px 61px)`, opacity: "0.5" };
+    }
+  }
+
+  const STORAGE_KEY = "poem-of-the-day-state";
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return { history: [], todayKey: null, todayPoem: null, todayAngle: null };
+  }
+  function saveState(state) { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  function todayKey() { return new Date().toISOString().slice(0, 10); }
+
+  function render(poem, angle, count) {
+    const colors = CATEGORY_TEXT[poem.category] || CATEGORY_TEXT["dark-warm"];
+    const card = document.getElementById("card");
+    const overlay = document.getElementById("overlay");
+    const content = document.getElementById("content");
+
+    card.style.background = buildBase(poem.category, angle);
+    card.style.color = colors.poem;
+
+    overlay.removeAttribute("style");
+    overlay.style.position = "absolute";
+    overlay.style.inset = "0";
+    overlay.style.pointerEvents = "none";
+    Object.assign(overlay.style, buildMotifCss(poem.motif, poem.category));
+
+    content.innerHTML =
+      `<div class="label" style="color:${colors.label}">${poem.title}</div>` +
+      `<div class="poem">${poem.lines.map((l) => `<div>${l}</div>`).join("")}</div>`;
+  }
+
+  function showLoading() {
+    document.getElementById("content").innerHTML =
+      '<div class="loading"><div class="spinner"></div>WRITING</div>';
+  }
+
+  async function requestNewPoem(history) {
+    const usedTitles = history.slice(-60).map((h) => h.title).join(", ");
+    const res = await fetch("/api/generate-poem", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ usedTitles }),
+    });
+    if (!res.ok) throw new Error("API error " + res.status);
+    return await res.json();
+  }
+
+  async function showTodayOrReveal(forceReroll) {
+    const state = loadState();
+    const today = todayKey();
+    const errorEl = document.getElementById("errorMsg");
+    errorEl.style.display = "none";
+
+    if (!forceReroll && state.todayKey === today && state.todayPoem) {
+      render(state.todayPoem, state.todayAngle, state.history.length);
+      updateFooter(state.history.length);
+      return;
+    }
+
+    document.getElementById("rerollBtn").disabled = true;
+    showLoading();
+
+    let poem;
+    try {
+      poem = await requestNewPoem(state.history);
+    } catch (e) {
+      const unused = FALLBACK.find((p) => !state.history.some((h) => h.title === p.title));
+      poem = unused || FALLBACK[state.history.length % FALLBACK.length];
+      errorEl.textContent = "Couldn't reach the poem service, showing one from the backup set instead.";
+      errorEl.style.display = "block";
+    }
+
+    const angle = 140 + Math.floor(Math.random() * 80);
+    state.history.push({ title: poem.title });
+    state.todayKey = today;
+    state.todayPoem = poem;
+    state.todayAngle = angle;
+    saveState(state);
+
+    render(poem, angle, state.history.length);
+    updateFooter(state.history.length);
+    document.getElementById("rerollBtn").disabled = false;
+    document.getElementById("rerollBtn").textContent = "Reroll today's poem";
+  }
+
+  function updateFooter(count) {
+    document.getElementById("footer").textContent =
+      count + " poem" + (count === 1 ? "" : "s") + " written so far, never repeated · right-click the card to save it as an image";
+  }
+
+  document.getElementById("dateLabel").textContent = new Date().toLocaleDateString(undefined, {
+    weekday: "long", month: "long", day: "numeric"
+  });
+
+  document.getElementById("rerollBtn").addEventListener("click", () => showTodayOrReveal(true));
+
+  // Auto-show today's poem on load if one exists, otherwise wait for the button press.
+  (function init() {
+    const state = loadState();
+    if (state.todayKey === todayKey() && state.todayPoem) {
+      showTodayOrReveal(false);
+      document.getElementById("rerollBtn").textContent = "Reroll today's poem";
+    } else {
+      updateFooter(state.history.length);
+    }
+  })();
+</script>
+
+</body>
+</html>
